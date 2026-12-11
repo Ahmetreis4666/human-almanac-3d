@@ -71,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
   String _loadingLabel = 'İskelet & Damar Sistemi';
   bool _layersExpanded = true;
+  bool _autoLabels = true;
 
   List<ViewerLayerConfig> _buildInitialLayers() {
     return OrganData.systems.map((sys) {
@@ -417,6 +418,16 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 4),
           Container(height: 1, width: 28, color: Colors.grey.withValues(alpha: 0.3)),
           const SizedBox(height: 4),
+          _buildToolButton(
+            icon: Icons.label_outline,
+            tooltip: 'Görünen Ana Yapı Etiketleri (Oto)',
+            enabled: true,
+            active: _autoLabels,
+            onTap: () {
+              setState(() => _autoLabels = !_autoLabels);
+              _viewerController.setAutoLabels(_autoLabels);
+            },
+          ),
           _buildToolButton(
             icon: Icons.grid_on_rounded,
             tooltip: 'Anatomik Düzlemler & Kesit (Sagittal/Koronal/Transvers)',

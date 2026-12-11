@@ -26,6 +26,22 @@
       'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:5;';
     container.appendChild(pinsLayer);
   }
+  var autoLabelsLayer = document.getElementById('auto-labels-layer');
+  if (!autoLabelsLayer) {
+    autoLabelsLayer = document.createElement('div');
+    autoLabelsLayer.id = 'auto-labels-layer';
+    autoLabelsLayer.style.cssText =
+      'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:4;';
+    container.appendChild(autoLabelsLayer);
+  }
+  var hoverTooltip = document.createElement('div');
+  hoverTooltip.id = 'hover-tooltip';
+  hoverTooltip.style.cssText =
+    'position:fixed;display:none;z-index:30;pointer-events:none;padding:5px 9px;border-radius:8px;' +
+    'background:rgba(11,15,23,0.90);border:1px solid rgba(43,245,165,0.55);color:#f8fafc;' +
+    'font-family:system-ui,-apple-system,sans-serif;font-size:11.5px;line-height:1.25;' +
+    'box-shadow:0 6px 18px rgba(0,0,0,0.45);backdrop-filter:blur(8px);white-space:nowrap;';
+  container.appendChild(hoverTooltip);
 
   // ───────────────────────────── RENDERER ──────────────────────────────────
   var scene = new THREE.Scene();
@@ -43,31 +59,33 @@
     alpha: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(basePixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.physicallyCorrectLights = true;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.localClippingEnabled = true;
   container.appendChild(renderer.domElement);
 
   // ─────────────────────────── LIGHTING ────────────────────────────────────
-  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x1a1f29, 0.65));
+  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x1a1f29, 0.72));
 
-  var keyLight = new THREE.DirectionalLight(0xfff5e8, 2.6);
-  keyLight.position.set(1.8, 2.6, 2.2);
+  var keyLight = new THREE.DirectionalLight(0xfff5e8, 2.5);
+  keyLight.position.set(1.8, 3.0, 2.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  keyLight.shadow.bias = -0.0008;
-  keyLight.shadow.radius = 4;
-  keyLight.shadow.camera.near = 0.01;
-  keyLight.shadow.camera.far = 10;
-  keyLight.shadow.camera.left = -1.6;
-  keyLight.shadow.camera.right = 1.6;
-  keyLight.shadow.camera.top = 1.6;
-  keyLight.shadow.camera.bottom = -1.6;
+  keyLight.shadow.mapSize.set(512, 512);
+  keyLight.shadow.bias = -0.001;
+  keyLight.shadow.camera.near = 0.2;
+  keyLight.shadow.camera.far = 8;
+  keyLight.shadow.camera.left = -1.2;
+  keyLight.shadow.camera.right = 1.2;
+  keyLight.shadow.camera.top = 1.4;
+  keyLight.shadow.camera.bottom = -1.2;
+  keyLight.target.position.set(0, 0.85, 0);
   scene.add(keyLight);
   scene.add(keyLight.target);
 
@@ -273,7 +291,17 @@
   planesGroup.name = 'anatomicalPlanes';
   scene.add(planesGroup);
 
-  var fadeMaterial = new THREE.MeshPhysicalMaterial({
+  var needsRender = true;
+  var isInteracting = false;
+  var autoLabelsEnabled = true;
+  var autoLandmarks = []; // Array<{ mesh, name, systemId, tr, la, anchor, outward, priority, el }>
+  function markDirty() { needsRender = true; }
+  function refreshShadows() {
+    renderer.shadowMap.needsUpdate = true;
+    needsRender = true;
+  }
+
+  var fadeMaterial = new THREE.MeshStandardMaterial({
     color: 0x94a3b8,
     roughness: 0.65,
     metalness: 0.0,
@@ -421,22 +449,17 @@
     if (layer.materials[kind]) return layer.materials[kind];
 
     var preset = materialPreset(kind);
-    var mat = new THREE.MeshPhysicalMaterial({
+    var mat = new THREE.MeshStandardMaterial({
       color: preset.color,
       roughness: preset.roughness,
       metalness: preset.metalness,
-      clearcoat: preset.clearcoat,
-      clearcoatRoughness: preset.clearcoatRoughness,
-      sheen: preset.sheen || 0,
-      sheenColor: preset.sheenColor || 0xffffff,
-      sheenRoughness: 0.6,
       emissive: preset.emissive || 0x000000,
       emissiveIntensity: preset.emissiveIntensity || 0,
       transparent: !!preset.transparent,
       opacity: preset.opacity == null ? 1 : preset.opacity,
       depthWrite: preset.depthWrite == null ? true : preset.depthWrite,
       side: preset.side || THREE.FrontSide,
-      envMapIntensity: 0.9,
+      envMapIntensity: 0.95,
       clippingPlanes: activeClippingPlanes,
       clipShadows: true,
     });
@@ -506,6 +529,8 @@
         if (entry.mesh.visible) pickable.push(entry);
       });
     });
+    invalidateHoverCache();
+    markDirty();
   }
 
   function applyLayerOpacity(layer) {
@@ -586,13 +611,16 @@
       applyLayerOpacity(layer);
       applyVesselFilterToLayer(layer);
       rebuildPickable();
+      rebuildAutoLandmarks();
       syncShadowCatcher();
       updateAnatomicalPlanesGeometry();
+      refreshShadows();
       post({ type: 'layerLoaded', systemId: layer.systemId, meshes: layer.meshes.length });
       if (!hasFramedInitial && layer.visible && layer.meshes.length > 0) {
         hasFramedInitial = true;
         resetCamera(true);
       }
+      markDirty();
       if (done) done();
     });
   }
@@ -796,6 +824,231 @@
     return true;
   }
 
+  // ──────────── AUTO VISIBLE LANDMARK LABELS (ZERO-LAG) ────────────────────
+  // Major anatomical landmarks across all systems; precomputed once per load
+  // so rotating the 3D body stays locked at smooth 60 FPS.
+  var LANDMARK_DEFS = [
+    // Skeletal
+    { rx: /^frontal bone$/i, sys: 'skeletal', p: 10 },
+    { rx: /^mandible$/i, sys: 'skeletal', p: 8 },
+    { rx: /^occipital bone$/i, sys: 'skeletal', p: 9 },
+    { rx: /^atlas \(c1\)$/i, sys: 'skeletal', p: 9 },
+    { rx: /^body of sternum$/i, sys: 'skeletal', p: 10 },
+    { rx: /^clavicle\.l$/i, sys: 'skeletal', p: 9 },
+    { rx: /^scapula\.l$/i, sys: 'skeletal', p: 9 },
+    { rx: /^humerus\.l$/i, sys: 'skeletal', p: 9 },
+    { rx: /^radius\.l$/i, sys: 'skeletal', p: 7 },
+    { rx: /^ulna\.r$/i, sys: 'skeletal', p: 7 },
+    { rx: /^hip bone\.l$/i, sys: 'skeletal', p: 9 },
+    { rx: /^sacrum$/i, sys: 'skeletal', p: 9 },
+    { rx: /^femur\.l$/i, sys: 'skeletal', p: 10 },
+    { rx: /^patella\.l$/i, sys: 'skeletal', p: 7 },
+    { rx: /^tibia\.l$/i, sys: 'skeletal', p: 9 },
+    { rx: /^fibula\.r$/i, sys: 'skeletal', p: 7 },
+    { rx: /^calcaneus\.l$/i, sys: 'skeletal', p: 7 },
+    // Muscular (major muscle groups)
+    { rx: /sternocleidomastoid\.l$/i, sys: 'muscular', p: 9 },
+    { rx: /clavicular part of left deltoid|acromial part of left deltoid/i, sys: 'muscular', p: 10 },
+    { rx: /sternocostal part of left pectoralis major/i, sys: 'muscular', p: 10 },
+    { rx: /rectus abdominis\.l$/i, sys: 'muscular', p: 9 },
+    { rx: /external oblique\.l$/i, sys: 'muscular', p: 8 },
+    { rx: /biceps brachii.*l$/i, sys: 'muscular', p: 9 },
+    { rx: /triceps brachii.*l$/i, sys: 'muscular', p: 8 },
+    { rx: /descending part of left trapezius/i, sys: 'muscular', p: 10 },
+    { rx: /latissimus dorsi\.l$/i, sys: 'muscular', p: 9 },
+    { rx: /gluteus maximus\.l$/i, sys: 'muscular', p: 10 },
+    { rx: /rectus femoris\.l$/i, sys: 'muscular', p: 9 },
+    { rx: /sartorius\.l$/i, sys: 'muscular', p: 8 },
+    { rx: /gastrocnemius.*l$/i, sys: 'muscular', p: 9 },
+    // Cardiovascular (major vessels & heart)
+    { rx: /^aortic arch$/i, sys: 'cardiovascular', p: 10 },
+    { rx: /^ascending aorta$/i, sys: 'cardiovascular', p: 8 },
+    { rx: /^abdominal aorta$/i, sys: 'cardiovascular', p: 10 },
+    { rx: /^superior vena cava$/i, sys: 'cardiovascular', p: 9 },
+    { rx: /^inferior vena cava/i, sys: 'cardiovascular', p: 9 },
+    { rx: /^left ventricle$/i, sys: 'cardiovascular', p: 10 },
+    { rx: /^left common carotid artery$/i, sys: 'cardiovascular', p: 9 },
+    { rx: /^internal jugular vein\.l$/i, sys: 'cardiovascular', p: 8 },
+    { rx: /^brachial artery\.l$/i, sys: 'cardiovascular', p: 8 },
+    { rx: /^femoral artery\.l$/i, sys: 'cardiovascular', p: 9 },
+    { rx: /^great saphenous vein\.l$/i, sys: 'cardiovascular', p: 8 },
+    // Nervous, Viscera, Lymph, Joints
+    { rx: /frontal lobe\.l|cerebral hemisphere\.l/i, sys: 'nervous', p: 10 },
+    { rx: /cerebell.*l$/i, sys: 'nervous', p: 9 },
+    { rx: /^sciatic nerve\.l$/i, sys: 'nervous', p: 9 },
+    { rx: /^trachea$/i, sys: 'respiratory', p: 9 },
+    { rx: /^superior lobe of left lung$/i, sys: 'respiratory', p: 10 },
+    { rx: /^liver$/i, sys: 'digestive', p: 10 },
+    { rx: /^stomach$/i, sys: 'digestive', p: 10 },
+    { rx: /^left kidney$/i, sys: 'urogenital', p: 10 },
+    { rx: /^urinary bladder$/i, sys: 'urogenital', p: 9 },
+    { rx: /^spleen$/i, sys: 'lymphatic', p: 10 },
+    { rx: /^thymus/i, sys: 'lymphatic', p: 9 },
+    { rx: /anterior cruciate ligament\.l/i, sys: 'joints', p: 9 },
+  ];
+
+  function clearAutoLabelsDom() {
+    while (autoLabelsLayer.firstChild) autoLabelsLayer.removeChild(autoLabelsLayer.firstChild);
+    autoLandmarks = [];
+  }
+
+  function createAutoLabelElement(tr, la, meshName) {
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.style.cssText =
+      'position:absolute;transform:translate(-50%,-50%);padding:3px 8px;border-radius:7px;' +
+      'background:rgba(11,15,23,0.78);border:1px solid rgba(255,255,255,0.22);' +
+      'color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;font-size:10.5px;line-height:1.15;' +
+      'white-space:nowrap;cursor:pointer;pointer-events:auto;backdrop-filter:blur(6px);' +
+      'box-shadow:0 3px 10px rgba(0,0,0,0.35);transition:border-color 0.12s, background 0.12s;display:none;';
+    el.innerHTML =
+      '<span style="font-weight:700;">' + escapeHtml(tr) + '</span>' +
+      '<span style="display:block;font-style:italic;font-size:9px;color:#2bf5a5;">' + escapeHtml(la) + '</span>';
+    el.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      focusOnMesh(meshName);
+      var term = termFor(meshName);
+      var sysId = (term && term.system) || 'skeletal';
+      var sysInfo = SYSTEM_DICT[sysId] || { tr: 'Anatomi Sistemi', la: 'Systema anatomicum' };
+      post({
+        type: 'part',
+        meshName: meshName,
+        nameTr: (term && term.tr) || tr,
+        nameLatin: (term && term.la) || la,
+        systemNameTr: sysInfo.tr,
+        systemNameLatin: sysInfo.la,
+        systemId: sysId,
+        vesselKind: sysId === 'cardiovascular' ? classifyMaterial(sysId, meshName) : 'none',
+      });
+    });
+    autoLabelsLayer.appendChild(el);
+    return el;
+  }
+
+  function rebuildAutoLandmarks() {
+    clearAutoLabelsDom();
+    if (!autoLabelsEnabled) return;
+
+    var bodyBox = visibleBounds();
+    var bodyCenter = bodyBox ? bodyBox.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.85, 0);
+    var seenNames = new Set();
+
+    Object.keys(layers).forEach(function (sysId) {
+      var layer = layers[sysId];
+      if (!layer.visible || sysId === 'integumentary') return;
+      layer.meshes.forEach(function (entry) {
+        var raw = (entry.name || '').trim();
+        if (!raw || seenNames.has(raw)) return;
+        var def = null;
+        for (var i = 0; i < LANDMARK_DEFS.length; i++) {
+          if (LANDMARK_DEFS[i].sys === sysId && LANDMARK_DEFS[i].rx.test(raw)) {
+            def = LANDMARK_DEFS[i];
+            break;
+          }
+        }
+        if (!def) return;
+        seenNames.add(raw);
+        entry.mesh.updateWorldMatrix(true, false);
+        var box = new THREE.Box3().setFromObject(entry.mesh);
+        if (box.isEmpty()) return;
+        var anchor = box.getCenter(new THREE.Vector3());
+        var outward = new THREE.Vector3(
+          anchor.x - bodyCenter.x,
+          0,
+          anchor.z - bodyCenter.z
+        );
+        // For midline structures (sternum vs sacrum/atlas), Z sign defines front vs back
+        if (Math.abs(outward.z) < 0.015) outward.z = anchor.z >= bodyCenter.z ? 0.5 : -0.5;
+        outward.normalize();
+
+        var term = termFor(raw);
+        var tr = (term && term.tr) || raw;
+        var la = (term && term.la) || raw;
+        var el = createAutoLabelElement(tr, la, raw);
+        autoLandmarks.push({
+          mesh: entry.mesh,
+          name: raw,
+          systemId: sysId,
+          tr: tr,
+          la: la,
+          anchor: anchor,
+          outward: outward,
+          priority: def.p,
+          el: el,
+        });
+      });
+    });
+    autoLandmarks.sort(function (a, b) { return b.priority - a.priority; });
+    updateAutoLabelsProjection();
+  }
+
+  var _camDirTmp = new THREE.Vector3();
+  var _projTmp = new THREE.Vector3();
+  function updateAutoLabelsProjection() {
+    if (!autoLabelsEnabled || !autoLandmarks.length) {
+      autoLabelsLayer.style.display = 'none';
+      return;
+    }
+    autoLabelsLayer.style.display = 'block';
+    var w = renderer.domElement.clientWidth || window.innerWidth;
+    var h = renderer.domElement.clientHeight || window.innerHeight;
+    _camDirTmp.copy(camera.position).sub(controls.target).normalize();
+
+    var placed = [];
+    var maxLabels = 7;
+
+    for (var i = 0; i < autoLandmarks.length; i++) {
+      var item = autoLandmarks[i];
+      if (!item.mesh.visible || !isAncestorVisible(item.mesh) || item.mesh === selectedMesh) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      var layer = layers[item.systemId];
+      if (!layer || !layer.visible || layer.opacity < 0.35) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      // Hide back-facing landmarks automatically when camera orbits behind/front
+      var facing = item.outward.x * _camDirTmp.x + item.outward.z * _camDirTmp.z;
+      if (facing < -0.18) {
+        item.el.style.display = 'none';
+        continue;
+      }
+
+      _projTmp.copy(item.anchor).project(camera);
+      if (_projTmp.z > 1 || _projTmp.z < -1) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      var sx = (_projTmp.x * 0.5 + 0.5) * w;
+      var sy = (-_projTmp.y * 0.5 + 0.5) * h;
+
+      // Keep clear of HUD edges
+      if (sx < 110 || sx > w - 110 || sy < 72 || sy > h - 90) {
+        item.el.style.display = 'none';
+        continue;
+      }
+
+      // 2D overlap check so labels never pile up on top of each other
+      var overlaps = false;
+      for (var j = 0; j < placed.length; j++) {
+        if (Math.abs(sx - placed[j].x) < 135 && Math.abs(sy - placed[j].y) < 38) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps || placed.length >= maxLabels) {
+        item.el.style.display = 'none';
+        continue;
+      }
+
+      placed.push({ x: sx, y: sy });
+      item.el.style.display = 'block';
+      item.el.style.left = sx.toFixed(0) + 'px';
+      item.el.style.top = sy.toFixed(0) + 'px';
+    }
+  }
+
   // ──────────────────── ANATOMICAL PLANES & CLIPPING ───────────────────────
   function buildPlaneVisual(color) {
     var group = new THREE.Group();
@@ -979,11 +1232,68 @@
     });
   }
 
+  var lastHoverCheck = 0;
+  var hoverCandidates = null;
+  function invalidateHoverCache() { hoverCandidates = null; }
+
+  function handleHover(clientX, clientY) {
+    if (isInteracting || dragging) {
+      hoverTooltip.style.display = 'none';
+      return;
+    }
+    var now = performance.now();
+    if (now - lastHoverCheck < 75) return;
+    lastHoverCheck = now;
+
+    var rect = renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+
+    if (!hoverCandidates) {
+      hoverCandidates = pickable
+        .filter(function (entry) { return !isHiddenFromPicking(entry); })
+        .map(function (entry) { return entry.mesh; });
+    }
+    var hits = raycaster.intersectObjects(hoverCandidates, false);
+    if (!hits.length) {
+      hoverTooltip.style.display = 'none';
+      renderer.domElement.style.cursor = 'grab';
+      return;
+    }
+    var hit = hits[0].object;
+    var displayName = (hit.userData && hit.userData.meshName) || hit.name || '';
+    if (!displayName) {
+      hoverTooltip.style.display = 'none';
+      return;
+    }
+    var term = termFor(displayName);
+    var tr = (term && term.tr) || displayName;
+    var la = (term && term.la) || displayName;
+    hoverTooltip.innerHTML =
+      '<div style="font-weight:700;">' + escapeHtml(tr) + '</div>' +
+      '<div style="font-style:italic;font-size:10px;color:#2bf5a5;">' + escapeHtml(la) + '</div>';
+    hoverTooltip.style.display = 'block';
+    hoverTooltip.style.left = Math.min(clientX + 14, window.innerWidth - 220) + 'px';
+    hoverTooltip.style.top = Math.max(clientY - 38, 8) + 'px';
+    renderer.domElement.style.cursor = 'pointer';
+  }
+
   renderer.domElement.addEventListener('pointerdown', function (e) {
     downX = e.clientX; downY = e.clientY; downTime = Date.now(); dragging = false;
+    hoverTooltip.style.display = 'none';
   });
   renderer.domElement.addEventListener('pointermove', function (e) {
-    if (Math.abs(e.clientX - downX) > 7 || Math.abs(e.clientY - downY) > 7) dragging = true;
+    if (e.buttons > 0 && (Math.abs(e.clientX - downX) > 7 || Math.abs(e.clientY - downY) > 7)) {
+      dragging = true;
+      hoverTooltip.style.display = 'none';
+      return;
+    }
+    if (e.buttons === 0) handleHover(e.clientX, e.clientY);
+  });
+  renderer.domElement.addEventListener('pointerleave', function () {
+    hoverTooltip.style.display = 'none';
   });
   renderer.domElement.addEventListener('pointerup', function (e) {
     if (dragging || Date.now() - downTime > 700) return;
@@ -993,13 +1303,25 @@
   // ────────────────────────────── CAMERA ───────────────────────────────────
   var controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.075;
+  controls.dampingFactor = 0.09;
   controls.rotateSpeed = 0.85;
   controls.panSpeed = 0.7;
   controls.zoomSpeed = 0.9;
   controls.minDistance = 0.04;
   controls.maxDistance = 12;
   controls.target.set(0, 0.85, 0);
+  controls.addEventListener('start', function () {
+    isInteracting = true;
+    hoverTooltip.style.display = 'none';
+    if (basePixelRatio > 1.1) renderer.setPixelRatio(1.0);
+    markDirty();
+  });
+  controls.addEventListener('end', function () {
+    isInteracting = false;
+    renderer.setPixelRatio(basePixelRatio);
+    markDirty();
+  });
+  controls.addEventListener('change', markDirty);
 
   var cameraAnim = null;
 
@@ -1263,19 +1585,23 @@
     layer.visible = visible !== false;
     layer.group.visible = layer.visible;
     rebuildPickable();
+    rebuildAutoLandmarks();
     syncShadowCatcher();
+    refreshShadows();
   };
   window.__setOpacity = function (systemId, opacity) {
     var layer = layers[systemId];
     if (!layer) return;
     layer.opacity = Math.max(0, Math.min(1, Number(opacity)));
     applyLayerOpacity(layer);
+    updateAutoLabelsProjection();
+    markDirty();
   };
-  window.__removeLayer = function (systemId) { removeLayer(systemId); };
+  window.__removeLayer = function (systemId) { removeLayer(systemId); rebuildAutoLandmarks(); refreshShadows(); };
   window.__setGender = function (value) { gender = value === 'female' ? 'female' : 'male'; return gender; };
-  window.__focusOnMesh = function (name) { return focusOnMesh(name); };
-  window.__resetCamera = function () { cameraAnim = null; resetCamera(false); controls.update(); };
-  window.__clearSelection = function () { clearSelection(); postDissectionState(); };
+  window.__focusOnMesh = function (name) { markDirty(); return focusOnMesh(name); };
+  window.__resetCamera = function () { cameraAnim = null; resetCamera(false); controls.update(); markDirty(); };
+  window.__clearSelection = function () { clearSelection(); postDissectionState(); updateAutoLabelsProjection(); markDirty(); };
 
   // Standardized public bridge aliases
   window.toggleSystemLayer = window.__toggleLayer;
@@ -1283,13 +1609,19 @@
   window.switchGender = window.__setGender;
   window.focusOnMesh = window.__focusOnMesh;
   window.resetCamera = window.__resetCamera;
+  window.setAutoLabels = function (enabled) {
+    autoLabelsEnabled = !!enabled;
+    if (autoLabelsEnabled) rebuildAutoLandmarks();
+    else clearAutoLabelsDom();
+    markDirty();
+  };
 
   // Dissection & classroom bridge
   window.hideSelectedMesh = function () {
-    if (selectedMesh) hideMeshesList([selectedMesh]);
+    if (selectedMesh) { hideMeshesList([selectedMesh]); updateAutoLabelsProjection(); refreshShadows(); }
   };
   window.isolateSelectedMesh = function () {
-    if (selectedMesh) isolateMesh(selectedMesh);
+    if (selectedMesh) { isolateMesh(selectedMesh); updateAutoLabelsProjection(); refreshShadows(); }
   };
   window.setFadeOthers = function (enabled) {
     if (enabled && selectedMesh) {
@@ -1298,11 +1630,12 @@
       clearFadeOthers();
     }
     postDissectionState();
+    markDirty();
   };
-  window.undoDissection = function () { undoDissection(); };
-  window.restoreAllMeshes = function () { restoreAllMeshes(); };
-  window.togglePinSelected = function () { togglePinOnSelected(); };
-  window.clearPins = function () { clearPins(); };
+  window.undoDissection = function () { undoDissection(); updateAutoLabelsProjection(); refreshShadows(); };
+  window.restoreAllMeshes = function () { restoreAllMeshes(); updateAutoLabelsProjection(); refreshShadows(); };
+  window.togglePinSelected = function () { togglePinOnSelected(); markDirty(); };
+  window.clearPins = function () { clearPins(); markDirty(); };
   window.setAnatomicalPlane = function (planeKey, visible, clip, offset) {
     var st = planeState[planeKey];
     if (!st) return;
@@ -1310,12 +1643,15 @@
     if (typeof clip === 'boolean') st.clip = clip;
     if (typeof offset === 'number' && !isNaN(offset)) st.offset = Math.max(-1, Math.min(1, offset));
     updateAnatomicalPlanesGeometry();
+    markDirty();
   };
   window.setVesselFilter = function (mode) {
     vesselFilter = (mode === 'arteries' || mode === 'veins' || mode === 'heart') ? mode : 'all';
     if (layers.cardiovascular) applyVesselFilterToLayer(layers.cardiovascular);
     rebuildPickable();
+    updateAutoLabelsProjection();
     postDissectionState();
+    refreshShadows();
   };
 
   window.__debugInfo = function () {
@@ -1348,6 +1684,7 @@
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      markDirty();
     }
   }
   window.addEventListener('resize', resize);
@@ -1363,7 +1700,9 @@
     var delta = Math.min((now || performance.now()) - lastFrame, 64);
     lastFrame = now || performance.now();
 
+    var animating = false;
     if (cameraAnim) {
+      animating = true;
       var t = Math.min((performance.now() - cameraAnim.start) / cameraAnim.duration, 1);
       var e = easeInOutCubic(t);
       controls.target.lerpVectors(cameraAnim.fromTarget, cameraAnim.toTarget, e);
@@ -1375,15 +1714,16 @@
       if (t >= 1) cameraAnim = null;
     }
 
-    controls.update(delta / 1000);
-    keyLight.position.set(
-      controls.target.x + 1.8,
-      controls.target.y + 2.6,
-      controls.target.z + 2.2
-    );
-    keyLight.target.position.copy(controls.target);
-    renderer.render(scene, camera);
-    updatePinsProjection();
+    if (controls.update(delta / 1000)) {
+      animating = true;
+    }
+
+    if (animating || needsRender) {
+      needsRender = false;
+      renderer.render(scene, camera);
+      updatePinsProjection();
+      updateAutoLabelsProjection();
+    }
   }
   requestAnimationFrame(animate);
 

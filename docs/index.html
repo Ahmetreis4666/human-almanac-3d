@@ -291,6 +291,7 @@
         <button class="tbtn" id="btn-isolate">İzole Et</button>
         <button class="tbtn" id="btn-fade">Komşuluğu Gör</button>
         <button class="tbtn" id="btn-pin">3D Pin Ekle</button>
+        <button class="tbtn active" id="btn-autolabels">Oto Etiketler</button>
         <button class="tbtn" id="btn-planes">Anatomik Düzlemler</button>
         <button class="tbtn" id="btn-undo">Geri Al</button>
         <button class="tbtn" id="btn-restore">Tümünü Göster</button>
@@ -555,6 +556,13 @@ flutter run -d windows   # veya Android / iOS için: flutter run</pre>
       document.getElementById('btn-isolate').onclick = () => window.isolateSelectedMesh();
       document.getElementById('btn-fade').onclick = () => window.setFadeOthers(!fadeActive);
       document.getElementById('btn-pin').onclick = () => window.togglePinSelected();
+      let autoLabelsOn = true;
+      const btnAutoLabels = document.getElementById('btn-autolabels');
+      btnAutoLabels.onclick = () => {
+        autoLabelsOn = !autoLabelsOn;
+        btnAutoLabels.classList.toggle('active', autoLabelsOn);
+        window.setAutoLabels(autoLabelsOn);
+      };
       document.getElementById('btn-undo').onclick = () => window.undoDissection();
       document.getElementById('btn-restore').onclick = () => { window.restoreAllMeshes(); window.clearPins(); };
       document.getElementById('btn-reset').onclick = () => window.resetCamera();

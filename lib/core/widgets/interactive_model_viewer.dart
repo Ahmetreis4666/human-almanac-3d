@@ -305,6 +305,12 @@ class InteractiveModelViewerController {
       'window.setVesselFilter && window.setVesselFilter("$mode");',
     );
   }
+
+  Future<void> setAutoLabels(bool enabled) async {
+    await _state?.runJavaScript(
+      'window.setAutoLabels && window.setAutoLabels($enabled);',
+    );
+  }
 }
 
 /// Interactive 3D Anatomy Model Viewer supporting unified Z-Anatomy PBR
