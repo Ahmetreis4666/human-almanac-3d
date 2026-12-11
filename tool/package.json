@@ -1,0 +1,13 @@
+{
+  "name": "human-almanac-tools",
+  "private": true,
+  "description": "Node tooling for Human Almanac 3D (model downloads/compression/decompression).",
+  "version": "1.0.0",
+  "scripts": {
+    "decompress-skeleton": "node decompress_skeleton.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "^25.5.0",
+    "three": "^0.147.0"
+  }
+}

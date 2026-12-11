@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<style>
+  html, body, #container { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+  body { background: #0e1219; }
+  #out {
+    position: fixed; bottom: 12px; left: 12px; right: 12px; z-index: 10;
+    background: rgba(0, 0, 0, 0.82); color: #2bf5a5;
+    padding: 10px 12px; font: 13px/1.45 monospace; border-radius: 10px;
+    white-space: pre-wrap; word-break: break-word; max-height: 40%;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+<div id="container"></div>
+<div id="out">Modeller yükleniyor...</div>
+<script>
+  // Fake Flutter channel so the same viewer_app.js runs standalone.
+  window.__log = [];
+  window.FlutterViewer = {
+    postMessage: function (m) {
+      window.__log.push(m);
+      var el = document.getElementById('out');
+      if (el) el.textContent = '[' + window.__log.length + '] ' + m;
+    },
+  };
+  // Minimal terminology index (the real app injects the full TA2 catalog).
+  window.__TERMS__ = {
+    'left femur': { tr: 'Femur (uyluk kemiği)', la: 'Os femoris', en: 'Femur', system: 'skeletal' },
+    'right femur': { tr: 'Femur (uyluk kemiği)', la: 'Os femoris', en: 'Femur', system: 'skeletal' },
+    'frontal bone': { tr: 'Frontal kemik', la: 'Os frontale', en: 'Frontal bone', system: 'skeletal' },
+    'aorta': { tr: 'Aort', la: 'Aorta', en: 'Aorta', system: 'cardiovascular' },
+    'stomach': { tr: 'Mide', la: 'Gaster', en: 'Stomach', system: 'digestive' },
+    'vena cava': { tr: 'Vena kava', la: 'Vena cava', en: 'Vena cava', system: 'cardiovascular' },
+  };
+</script>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="draco_decoder.js"></script>
+<script src="meshopt_decoder.js"></script>
+<script src="viewer_app.js"></script>
+<script>
+  window.__addLayer({ systemId: 'skeletal', fit: 'body', visible: true, opacity: 1 },
+    ['../models/skeleton_male.glb']);
+  window.__addLayer({ systemId: 'cardiovascular', fit: 'none', visible: true, opacity: 1 },
+    ['../models/blood_vasculature_male.glb', '../models/heart_male.glb']);
+  window.__addLayer({ systemId: 'integumentary', fit: 'none', visible: true, opacity: 0.18, ghost: true },
+    ['../models/skin_male.glb']);
+  // Draco-compressed organ: exercises the inline DRACO decoder path.
+  window.__addLayer({ systemId: 'digestive', fit: 'none', visible: false, opacity: 1 },
+    ['../models/mouth_male.glb']);
+</script>
+</body>
+</html>
