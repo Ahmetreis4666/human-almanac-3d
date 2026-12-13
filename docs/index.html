@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Human Almanac 3D — Etkileşimli 3D İnsan Anatomisi Atlası</title>
   <meta name="description" content="Tek koordinatlı 10 uyumlu 3D insan sistemi, 2.903 tıklanabilir yapı, tıklanabilir Latince bilgi pencereleri, 3D sınav/flashcard, klinik vakalar ve canlı diseksiyon araçları." />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="apple-touch-icon" href="./app_icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Human Almanac 3D — Etkileşimli 3D İnsan Anatomisi Atlası" />
+  <meta property="og:description" content="10 uyumlu 3D insan sistemi, 2.903 yapı, tıklanabilir Latince görev pencereleri, 3D sınav ve klinik vakalar." />
+  <meta property="og:image" content="https://ahmetreis4666.github.io/human-almanac-3d/app_cover.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://ahmetreis4666.github.io/human-almanac-3d/app_cover.jpg" />
   <style>
     :root {
       --bg: #0b0f17;
@@ -43,10 +51,36 @@
       border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.4px; }
-    .brand-dot {
-      width: 12px; height: 12px; border-radius: 50%;
-      background: var(--accent); box-shadow: 0 0 12px var(--accent);
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 9px; object-fit: cover;
+      box-shadow: 0 0 14px rgba(43, 245, 165, 0.32);
+      border: 1px solid rgba(43, 245, 165, 0.35);
     }
+    .cover-hero {
+      position: relative; border-radius: 20px; overflow: hidden;
+      margin-bottom: 36px; border: 1px solid var(--border);
+      min-height: 290px; display: flex; align-items: center;
+      background: #0a0f18;
+    }
+    .cover-hero img.cover-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; object-position: 70% 25%;
+    }
+    .cover-hero::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(95deg, rgba(10,15,24,0.95) 0%, rgba(10,15,24,0.82) 44%, rgba(10,15,24,0.18) 100%);
+    }
+    .cover-content {
+      position: relative; z-index: 2; padding: 34px 36px; max-width: 560px;
+    }
+    .cover-brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .cover-brand-row img {
+      width: 58px; height: 58px; border-radius: 15px;
+      border: 1.5px solid rgba(43,245,165,0.45);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .cover-content h1 { font-size: 30px; line-height: 1.15; margin-bottom: 4px; }
+    .cover-content p { color: #cbd5e1; font-size: 14.5px; margin-bottom: 18px; }
     .brand span { font-size: 15px; }
     .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; font-style: italic; }
     nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -369,7 +403,7 @@
 <body>
   <header>
     <div class="brand">
-      <div class="brand-dot"></div>
+      <img class="brand-icon" src="./app_icon.png" alt="Human Almanac 3D Icon" />
       <div>
         <span>Human Almanac 3D</span>
         <small>Terminologia Anatomica (TA2) • 2.903 3D Yapı</small>
@@ -644,6 +678,24 @@
 
   <!-- ── PROJECT SHOWCASE ── -->
   <main>
+    <div class="cover-hero">
+      <img class="cover-bg" src="./app_cover.jpg" alt="Human Almanac 3D Cover" />
+      <div class="cover-content">
+        <div class="cover-brand-row">
+          <img src="./app_icon.png" alt="Human Almanac 3D Logo" />
+          <div>
+            <h1>Human Almanac 3D</h1>
+            <small style="color:var(--accent);font-style:italic;font-size:12.5px;">Etkileşimli 3D İnsan Anatomisi Atlası &amp; Eğitim Platformu</small>
+          </div>
+        </div>
+        <p>Tek koordinatlı 10 anatomik sistem, 2.903 tıklanabilir 3D yapı, tıklanabilir Latince görev pencereleri, 3D sınav/flashcard ve 10 klinik vaka senaryosu.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn-gh" href="#atlas">Canlı 3D Sahnede İncele ↑</a>
+          <a class="btn-sm" style="display:inline-flex;align-items:center;" href="https://github.com/Ahmetreis4666/human-almanac-3d" target="_blank" rel="noopener">GitHub Kaynak Kodu</a>
+        </div>
+      </div>
+    </div>
+
     <div class="stats">
       <div class="stat"><strong>10</strong><span>Tek koordinatlı uyumlu sistem</span></div>
       <div class="stat"><strong>2.903</strong><span>Tıklanabilir 3D anatomik yapı</span></div>

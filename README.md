@@ -1,3 +1,11 @@
+<p align="center">
+  <img src="docs/app_cover.jpg" alt="Human Almanac 3D Cover" width="100%" style="border-radius:16px;" />
+</p>
+
+<p align="center">
+  <img src="docs/app_icon.png" alt="Human Almanac 3D Icon" width="84" />
+</p>
+
 # Human Almanac 3D — Etkileşimli 3D İnsan Anatomisi Atlası
 
 [![Live 3D Web Atlas](https://img.shields.io/badge/Canl%C4%B1%203D%20Atlas-GitHub%20Pages-2bf5a5?style=for-the-badge&logo=three.js&logoColor=0e1219)](https://ahmetreis4666.github.io/human-almanac-3d/)

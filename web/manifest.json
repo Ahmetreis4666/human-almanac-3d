@@ -1,11 +1,11 @@
 {
-    "name": "human_almanac_3d",
-    "short_name": "human_almanac_3d",
+    "name": "Human Almanac 3D",
+    "short_name": "Anatomy 3D",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B101B",
+    "theme_color": "#2BF5A5",
+    "description": "Etkileşimli 3D İnsan Anatomisi Atlası — 10 Uyumlu Sistem, 2.903 Yapı, TA2 Terminoloji & 3D Sınav.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

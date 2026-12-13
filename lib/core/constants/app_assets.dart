@@ -1,6 +1,7 @@
 abstract class AppAssets {
   // ── Icons ────────────────────────────────────────────────────────────────
   static const String _iconsPath = 'assets/icons';
+  static const String appIcon = '$_iconsPath/app_icon.png';
   static const String navHome = '$_iconsPath/nav_home_icon.svg';
   static const String navCategory = '$_iconsPath/nav_category_icon.svg';
   static const String navFavorite = '$_iconsPath/nav_favorite_icon.svg';
@@ -19,6 +20,7 @@ abstract class AppAssets {
 
   // ── Images & SVGs ────────────────────────────────────────────────────────
   static const String _imagesPath = 'assets/images';
+  static const String appCover = '$_imagesPath/app_cover.jpg';
   static const String onboarding1 = '$_imagesPath/onboarding_image_01.svg';
   static const String onboarding1Dark =
       '$_imagesPath/onboarding_image_01_dark.svg';
