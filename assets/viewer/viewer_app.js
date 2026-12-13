@@ -14,7 +14,13 @@
 
   // ───────────────────────────── CONFIG ────────────────────────────────────
   var CFG = window.__VIEWER_CONFIG__ || {};
-  var HIGHLIGHT = 0x2bf5a5;
+  var HIGHLIGHT_PALETTES = {
+    default:  { color: 0x1d7afc, emissive: 0x0a3ea8, emissiveIntensity: 0.28 },
+    vein:     { color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.28 },
+    correct:  { color: 0x05a660, emissive: 0x035e37, emissiveIntensity: 0.30 },
+    wrong:    { color: 0xe11d48, emissive: 0x881337, emissiveIntensity: 0.30 },
+    clinical: { color: 0xea580c, emissive: 0x9a3412, emissiveIntensity: 0.28 },
+  };
   var TERMS = window.__TERMS__ || {};
 
   var container = document.getElementById('container') || document.body;
@@ -1153,23 +1159,42 @@
     selectedOriginalMaterial = null;
   }
 
-  function highlightMesh(mesh, entry) {
+  function pickHighlightPalette(mesh, entry, colorMode) {
+    if (colorMode && HIGHLIGHT_PALETTES[colorMode]) {
+      return HIGHLIGHT_PALETTES[colorMode];
+    }
+    var kind = (entry && entry.kind) || (mesh && mesh.userData && mesh.userData.materialKind) || '';
+    if (kind === 'vein') return HIGHLIGHT_PALETTES.vein;
+    return HIGHLIGHT_PALETTES.default;
+  }
+
+  function applyHighlightStyle(mat, pal) {
+    if (mat.color) mat.color.setHex(pal.color);
+    if (mat.emissive) {
+      mat.emissive.setHex(pal.emissive);
+      mat.emissiveIntensity = pal.emissiveIntensity;
+    }
+    if (typeof mat.roughness === 'number') mat.roughness = 0.42;
+    if (typeof mat.metalness === 'number') mat.metalness = 0.06;
+    mat.transparent = false;
+    mat.opacity = 1.0;
+    mat.depthWrite = true;
+    mat.clippingPlanes = activeClippingPlanes;
+    mat.needsUpdate = true;
+  }
+
+  function highlightMesh(mesh, entry, colorMode) {
     var wasFaded = fadeOthersActive;
     clearSelection();
     selectedOriginalMaterial = mesh.material;
     var clone = mesh.material.clone();
-    if (clone.emissive) {
-      clone.emissive.setHex(HIGHLIGHT);
-      clone.emissiveIntensity = 1.25;
-    }
-    if (clone.color) {
-      clone.color.lerp(new THREE.Color(HIGHLIGHT), 0.28);
-    }
-    clone.clippingPlanes = activeClippingPlanes;
+    var pal = pickHighlightPalette(mesh, entry, colorMode);
+    applyHighlightStyle(clone, pal);
     mesh.material = clone;
     selectedMesh = mesh;
     selectedEntry = entry || { mesh: mesh, name: mesh.userData.meshName || mesh.name, systemId: mesh.userData.systemId, kind: mesh.userData.materialKind };
     if (wasFaded) applyFadeOthers(mesh);
+    markDirty();
   }
 
   function isHiddenFromPicking(entry) {
@@ -1524,7 +1549,7 @@
     return bestDir.clone().normalize();
   }
 
-  function focusOnTargetMesh(mesh, entry) {
+  function focusOnTargetMesh(mesh, entry, colorMode) {
     mesh.updateWorldMatrix(true, false);
     var box = new THREE.Box3().setFromObject(mesh);
     if (box.isEmpty()) return false;
@@ -1537,11 +1562,11 @@
     startOrbitAnim(sphere.center, bestDir, dist, 760);
     controls.minDistance = Math.max(radius * 0.5, 0.015);
     controls.maxDistance = Math.max(radius * 24, 6);
-    highlightMesh(mesh, entry);
+    highlightMesh(mesh, entry, colorMode);
     return true;
   }
 
-  function focusOnMesh(meshName) {
+  function focusOnMesh(meshName, colorMode) {
     var target = normalizeName(meshName);
     if (!target) return false;
     var best = null;
@@ -1568,7 +1593,7 @@
     best.mesh.visible = true;
     hiddenMeshes.delete(best.mesh);
     rebuildPickable();
-    return focusOnTargetMesh(best.mesh, best);
+    return focusOnTargetMesh(best.mesh, best, colorMode);
   }
 
   function easeInOutCubic(t) {
@@ -1602,7 +1627,13 @@
   };
   window.__removeLayer = function (systemId) { removeLayer(systemId); rebuildAutoLandmarks(); refreshShadows(); };
   window.__setGender = function (value) { gender = value === 'female' ? 'female' : 'male'; return gender; };
-  window.__focusOnMesh = function (name) { markDirty(); return focusOnMesh(name); };
+  window.__focusOnMesh = function (name, colorMode) { markDirty(); return focusOnMesh(name, colorMode); };
+  window.setSelectionColor = function (mode) {
+    if (!selectedMesh || !selectedMesh.material) return;
+    var pal = pickHighlightPalette(selectedMesh, selectedEntry, mode);
+    applyHighlightStyle(selectedMesh.material, pal);
+    markDirty();
+  };
   window.__resetCamera = function () { cameraAnim = null; resetCamera(false); controls.update(); markDirty(); };
   window.__clearSelection = function () { clearSelection(); postDissectionState(); updateAutoLabelsProjection(); markDirty(); };
 
@@ -1629,7 +1660,7 @@
   };
   window.focusClinicalCase = function (meshNames, fadeOthers) {
     if (!Array.isArray(meshNames) || !meshNames.length) return false;
-    var ok = focusOnMesh(meshNames[0]);
+    var ok = focusOnMesh(meshNames[0], 'clinical');
     if (ok && fadeOthers !== false && selectedMesh) {
       applyFadeOthers(selectedMesh);
       // Keep related case meshes opaque too so user sees the anatomical relationship

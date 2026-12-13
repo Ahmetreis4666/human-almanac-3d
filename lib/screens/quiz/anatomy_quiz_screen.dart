@@ -173,6 +173,7 @@ class _Pinpoint3DQuizTabState extends State<_Pinpoint3DQuizTab> {
 
     final progress = context.read<StudyProgressProvider>();
     progress.recordQuizAnswer(isCorrect: isMatch, meshKey: targetNorm);
+    _viewerCtrl.setSelectionColor(isMatch ? 'correct' : 'wrong');
 
     setState(() {
       _sessionAttempts += 1;
@@ -327,8 +328,8 @@ class _Pinpoint3DQuizTabState extends State<_Pinpoint3DQuizTab> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: _lastCorrect == true
-                        ? const Color(0xFF2BF5A5)
+                    color: (_lastCorrect == true || _revealed)
+                        ? const Color(0xFF05A660)
                         : const Color(0xFFEF4444),
                   ),
                 ),
@@ -351,7 +352,10 @@ class _Pinpoint3DQuizTabState extends State<_Pinpoint3DQuizTab> {
                         _feedbackText =
                             'Doğru yapı 3D sahnede odaklandı: ${targetTerm.tr}';
                       });
-                      _viewerCtrl.focusOnMesh(_currentTarget.meshKey);
+                      _viewerCtrl.focusOnMesh(
+                        _currentTarget.meshKey,
+                        colorMode: 'correct',
+                      );
                     },
                     icon: const Icon(Icons.visibility_outlined, size: 15),
                     label: const Text('3D’de Göster',

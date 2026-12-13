@@ -241,10 +241,18 @@ class InteractiveModelViewerController {
     );
   }
 
-  Future<void> focusOnMesh(String meshName) async {
+  Future<void> focusOnMesh(String meshName, {String? colorMode}) async {
     final escaped = jsonEncode(meshName);
+    final modeArg = colorMode != null ? ', ${jsonEncode(colorMode)}' : '';
     await _state?.runJavaScript(
-      'window.focusOnMesh && window.focusOnMesh($escaped);',
+      'window.focusOnMesh && window.focusOnMesh($escaped$modeArg);',
+    );
+  }
+
+  Future<void> setSelectionColor(String mode) async {
+    final escaped = jsonEncode(mode);
+    await _state?.runJavaScript(
+      'window.setSelectionColor && window.setSelectionColor($escaped);',
     );
   }
 

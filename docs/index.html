@@ -1301,6 +1301,7 @@ flutter run -d windows   # veya Android / iOS için: flutter run</pre>
         } else {
           store.streak = 0;
         }
+        window.setSelectionColor && window.setSelectionColor(ok ? 'correct' : 'wrong');
         persistStore();
         const fb = document.getElementById('qhud-fb');
         fb.style.color = ok ? '#2bf5a5' : '#f87171';
@@ -1317,7 +1318,7 @@ flutter run -d windows   # veya Android / iOS için: flutter run</pre>
       document.getElementById('qhud-reveal-btn').onclick = () => {
         if (!pinpointQuiz) return;
         pinpointQuiz.answered = true;
-        window.focusOnMesh(pinpointQuiz.target.meshKey);
+        window.focusOnMesh(pinpointQuiz.target.meshKey, 'correct');
       };
       document.getElementById('qhud-next-btn').onclick = () => {
         if (!pinpointQuiz) return;
