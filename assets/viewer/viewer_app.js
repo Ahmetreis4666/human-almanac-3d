@@ -14,6 +14,8 @@
 
   // ───────────────────────────── CONFIG ────────────────────────────────────
   var CFG = window.__VIEWER_CONFIG__ || {};
+  var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   var HIGHLIGHT_PALETTES = {
     default:  { color: 0x1d7afc, emissive: 0x0a3ea8, emissiveIntensity: 0.28 },
     vein:     { color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.28 },
@@ -51,7 +53,7 @@
 
   // ───────────────────────────── RENDERER ──────────────────────────────────
   var scene = new THREE.Scene();
-  scene.background = null;
+  scene.background = isMobile ? new THREE.Color(0x0e1219) : null;
 
   var bodyRoot = new THREE.Group();
   bodyRoot.name = 'bodyRoot';
@@ -61,45 +63,53 @@
   camera.position.set(1.4, 1.0, 2.2);
 
   var renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: true,
+    antialias: !isMobile,
+    alpha: !isMobile,
     powerPreference: 'high-performance',
+    precision: isMobile ? 'mediump' : 'highp',
   });
-  var basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  var basePixelRatio = isMobile
+    ? Math.min(window.devicePixelRatio || 1, 1.1)
+    : Math.min(window.devicePixelRatio || 1, 1.5);
+  var dragPixelRatio = isMobile ? 0.72 : 1.0;
+  var dprRestoreTimer = null;
   renderer.setPixelRatio(basePixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = isMobile ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
-  renderer.physicallyCorrectLights = true;
-  renderer.shadowMap.enabled = true;
+  renderer.physicallyCorrectLights = !isMobile;
+  renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.localClippingEnabled = true;
+  renderer.domElement.style.touchAction = 'none';
   container.appendChild(renderer.domElement);
 
   // ─────────────────────────── LIGHTING ────────────────────────────────────
-  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x1a1f29, 0.72));
+  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x1a1f29, isMobile ? 0.85 : 0.72));
 
-  var keyLight = new THREE.DirectionalLight(0xfff5e8, 2.5);
+  var keyLight = new THREE.DirectionalLight(0xfff5e8, isMobile ? 1.15 : 2.5);
   keyLight.position.set(1.8, 3.0, 2.2);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(512, 512);
-  keyLight.shadow.bias = -0.001;
-  keyLight.shadow.camera.near = 0.2;
-  keyLight.shadow.camera.far = 8;
-  keyLight.shadow.camera.left = -1.2;
-  keyLight.shadow.camera.right = 1.2;
-  keyLight.shadow.camera.top = 1.4;
-  keyLight.shadow.camera.bottom = -1.2;
+  keyLight.castShadow = !isMobile;
+  if (!isMobile) {
+    keyLight.shadow.mapSize.set(512, 512);
+    keyLight.shadow.bias = -0.001;
+    keyLight.shadow.camera.near = 0.2;
+    keyLight.shadow.camera.far = 8;
+    keyLight.shadow.camera.left = -1.2;
+    keyLight.shadow.camera.right = 1.2;
+    keyLight.shadow.camera.top = 1.4;
+    keyLight.shadow.camera.bottom = -1.2;
+  }
   keyLight.target.position.set(0, 0.85, 0);
   scene.add(keyLight);
   scene.add(keyLight.target);
 
-  var fillLight = new THREE.DirectionalLight(0xc2d8ff, 1.15);
+  var fillLight = new THREE.DirectionalLight(0xc2d8ff, isMobile ? 0.55 : 1.15);
   fillLight.position.set(-2.4, 1.1, 1.0);
   scene.add(fillLight);
 
-  var rimLight = new THREE.DirectionalLight(0xffffff, 1.75);
+  var rimLight = new THREE.DirectionalLight(0xffffff, isMobile ? 0.70 : 1.75);
   rimLight.position.set(-0.6, 1.8, -2.6);
   scene.add(rimLight);
 
@@ -109,12 +119,13 @@
   );
   shadowCatcher.rotation.x = -Math.PI / 2;
   shadowCatcher.position.y = -0.002;
-  shadowCatcher.receiveShadow = true;
+  shadowCatcher.receiveShadow = !isMobile;
+  shadowCatcher.visible = !isMobile;
   shadowCatcher.userData.skipPick = true;
-  scene.add(shadowCatcher);
+  if (!isMobile) scene.add(shadowCatcher);
 
   // ─────────────────── PROCEDURAL STUDIO ENVIRONMENT ───────────────────────
-  (function buildEnvironment() {
+  if (!isMobile) (function buildEnvironment() {
     try {
       var pmrem = new THREE.PMREMGenerator(renderer);
       pmrem.compileEquirectangularShader();
@@ -455,20 +466,34 @@
     if (layer.materials[kind]) return layer.materials[kind];
 
     var preset = materialPreset(kind);
-    var mat = new THREE.MeshStandardMaterial({
-      color: preset.color,
-      roughness: preset.roughness,
-      metalness: preset.metalness,
-      emissive: preset.emissive || 0x000000,
-      emissiveIntensity: preset.emissiveIntensity || 0,
-      transparent: !!preset.transparent,
-      opacity: preset.opacity == null ? 1 : preset.opacity,
-      depthWrite: preset.depthWrite == null ? true : preset.depthWrite,
-      side: preset.side || THREE.FrontSide,
-      envMapIntensity: 0.95,
-      clippingPlanes: activeClippingPlanes,
-      clipShadows: true,
-    });
+    var mat = isMobile
+      ? new THREE.MeshPhongMaterial({
+          color: preset.color,
+          specular: new THREE.Color(0x3a4250),
+          shininess: Math.max(12, Math.round((1 - (preset.roughness || 0.45)) * 75)),
+          emissive: preset.emissive || 0x000000,
+          emissiveIntensity: (preset.emissiveIntensity || 0) * 0.85,
+          transparent: !!preset.transparent,
+          opacity: preset.opacity == null ? 1 : preset.opacity,
+          depthWrite: preset.depthWrite == null ? true : preset.depthWrite,
+          side: preset.side || THREE.FrontSide,
+          clippingPlanes: activeClippingPlanes,
+          clipShadows: false,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: preset.color,
+          roughness: preset.roughness,
+          metalness: preset.metalness,
+          emissive: preset.emissive || 0x000000,
+          emissiveIntensity: preset.emissiveIntensity || 0,
+          transparent: !!preset.transparent,
+          opacity: preset.opacity == null ? 1 : preset.opacity,
+          depthWrite: preset.depthWrite == null ? true : preset.depthWrite,
+          side: preset.side || THREE.FrontSide,
+          envMapIntensity: 0.95,
+          clippingPlanes: activeClippingPlanes,
+          clipShadows: true,
+        });
     mat.userData.kind = kind;
     mat.userData.ghost = !!preset.transparent;
     layer.materials[kind] = mat;
@@ -488,9 +513,11 @@
       var kind = classifyMaterial(layer.systemId, meshName);
       var mat = materialFor(layer, meshName);
       obj.material = mat;
-      obj.castShadow = layer.systemId !== 'integumentary';
+      obj.castShadow = !isMobile && layer.systemId !== 'integumentary';
       obj.receiveShadow = false;
       obj.frustumCulled = true;
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
       obj.userData.systemId = layer.systemId;
       obj.userData.meshName = meshName;
       obj.userData.materialKind = kind;
@@ -595,6 +622,7 @@
               if (layer.disposed) return resolve();
               applyMeshes(layer, gltf.scene);
               layer.group.add(gltf.scene);
+              gltf.scene.updateMatrixWorld(true);
               layer.loaded += 1;
               post({ type: 'progress', systemId: layer.systemId, loaded: layer.loaded, total: layer.total });
               resolve();
@@ -1003,7 +1031,11 @@
     _camDirTmp.copy(camera.position).sub(controls.target).normalize();
 
     var placed = [];
-    var maxLabels = 7;
+    var isNarrow = w < 520;
+    var maxLabels = isNarrow ? 4 : 7;
+    var marginX = isNarrow ? 64 : 110;
+    var marginTop = isNarrow ? 105 : 72;
+    var marginBottom = isNarrow ? 115 : 90;
 
     for (var i = 0; i < autoLandmarks.length; i++) {
       var item = autoLandmarks[i];
@@ -1032,7 +1064,7 @@
       var sy = (-_projTmp.y * 0.5 + 0.5) * h;
 
       // Keep clear of HUD edges
-      if (sx < 110 || sx > w - 110 || sy < 72 || sy > h - 90) {
+      if (sx < marginX || sx > w - marginX || sy < marginTop || sy > h - marginBottom) {
         item.el.style.display = 'none';
         continue;
       }
@@ -1040,7 +1072,7 @@
       // 2D overlap check so labels never pile up on top of each other
       var overlaps = false;
       for (var j = 0; j < placed.length; j++) {
-        if (Math.abs(sx - placed[j].x) < 135 && Math.abs(sy - placed[j].y) < 38) {
+        if (Math.abs(sx - placed[j].x) < 125 && Math.abs(sy - placed[j].y) < 38) {
           overlaps = true;
           break;
         }
@@ -1052,8 +1084,9 @@
 
       placed.push({ x: sx, y: sy });
       item.el.style.display = 'block';
-      item.el.style.left = sx.toFixed(0) + 'px';
-      item.el.style.top = sy.toFixed(0) + 'px';
+      item.el.style.left = '0px';
+      item.el.style.top = '0px';
+      item.el.style.transform = 'translate3d(' + sx.toFixed(0) + 'px,' + sy.toFixed(0) + 'px,0) translate(-50%,-50%)';
     }
   }
 
@@ -1313,12 +1346,18 @@
     hoverTooltip.style.display = 'none';
   });
   renderer.domElement.addEventListener('pointermove', function (e) {
+    if (e.pointerType && e.pointerType !== 'mouse') {
+      if (Math.abs(e.clientX - downX) > 6 || Math.abs(e.clientY - downY) > 6) {
+        dragging = true;
+      }
+      return;
+    }
     if (e.buttons > 0 && (Math.abs(e.clientX - downX) > 7 || Math.abs(e.clientY - downY) > 7)) {
       dragging = true;
       hoverTooltip.style.display = 'none';
       return;
     }
-    if (e.buttons === 0) handleHover(e.clientX, e.clientY);
+    if (e.buttons === 0 && !isMobile) handleHover(e.clientX, e.clientY);
   });
   renderer.domElement.addEventListener('pointerleave', function () {
     hoverTooltip.style.display = 'none';
@@ -1331,22 +1370,28 @@
   // ────────────────────────────── CAMERA ───────────────────────────────────
   var controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.09;
-  controls.rotateSpeed = 0.85;
-  controls.panSpeed = 0.7;
-  controls.zoomSpeed = 0.9;
+  controls.dampingFactor = isMobile ? 0.16 : 0.09;
+  controls.rotateSpeed = isMobile ? 1.55 : 0.85;
+  controls.panSpeed = isMobile ? 1.0 : 0.7;
+  controls.zoomSpeed = isMobile ? 1.2 : 0.9;
   controls.minDistance = 0.04;
   controls.maxDistance = 12;
   controls.target.set(0, 0.85, 0);
   controls.addEventListener('start', function () {
     isInteracting = true;
     hoverTooltip.style.display = 'none';
-    if (basePixelRatio > 1.1) renderer.setPixelRatio(1.0);
+    if (dprRestoreTimer) { clearTimeout(dprRestoreTimer); dprRestoreTimer = null; }
+    if (basePixelRatio > dragPixelRatio) renderer.setPixelRatio(dragPixelRatio);
+    if (isMobile) autoLabelsLayer.style.display = 'none';
     markDirty();
   });
   controls.addEventListener('end', function () {
     isInteracting = false;
-    renderer.setPixelRatio(basePixelRatio);
+    dprRestoreTimer = setTimeout(function () {
+      renderer.setPixelRatio(basePixelRatio);
+      updateAutoLabelsProjection();
+      markDirty();
+    }, isMobile ? 110 : 0);
     markDirty();
   });
   controls.addEventListener('change', markDirty);
@@ -1785,8 +1830,8 @@
     if (animating || needsRender) {
       needsRender = false;
       renderer.render(scene, camera);
-      updatePinsProjection();
-      updateAutoLabelsProjection();
+      if (pinnedItems.length) updatePinsProjection();
+      if (!(isMobile && isInteracting)) updateAutoLabelsProjection();
     }
   }
   requestAnimationFrame(animate);

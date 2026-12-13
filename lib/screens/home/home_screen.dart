@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,7 +28,10 @@ class _HomeScreenState extends State<HomeScreen> {
   final InteractiveModelViewerController _viewerController =
       InteractiveModelViewerController();
 
-  final Map<String, bool> _systemVisibility = {
+  static bool get _isMobilePlatform =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  late final Map<String, bool> _systemVisibility = {
     SystemIds.skeletal: true,
     SystemIds.joints: false,
     SystemIds.muscular: false,
@@ -36,7 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
     SystemIds.respiratory: false,
     SystemIds.digestive: false,
     SystemIds.urogenital: false,
-    SystemIds.integumentary: true,
+    // Mobilde şeffaf X-Ray deri açılışta kapalı başlar (GPU overdraw tasarrufu; tek dokunuşla açılabilir)
+    SystemIds.integumentary: !_isMobilePlatform,
   };
 
   final Map<String, double> _systemOpacity = {
@@ -52,10 +58,10 @@ class _HomeScreenState extends State<HomeScreen> {
     SystemIds.integumentary: 0.16,
   };
 
-  final Set<String> _loadedSystems = {
+  late final Set<String> _loadedSystems = {
     SystemIds.skeletal,
     SystemIds.cardiovascular,
-    SystemIds.integumentary,
+    if (!_isMobilePlatform) SystemIds.integumentary,
   };
 
   String _opacityTargetSystem = SystemIds.integumentary;
@@ -1404,32 +1410,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildGlassContainer({required Widget child, EdgeInsetsGeometry? padding}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final box = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF161B22)
+                .withValues(alpha: _isMobilePlatform ? 0.90 : 0.80)
+            : Colors.white.withValues(alpha: _isMobilePlatform ? 0.94 : 0.88),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.black.withValues(alpha: 0.09),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: _isMobilePlatform ? 8 : 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+
+    // Android/iOS'ta canlı WebView PlatformView üzerinde çoklu BackdropFilter
+    // her karede GPU readback + bulanıklaştırma zorlayıp FPS'i ciddi düşürür.
+    if (_isMobilePlatform) {
+      return ClipRRect(borderRadius: BorderRadius.circular(14), child: box);
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF161B22).withValues(alpha: 0.80)
-                : Colors.white.withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.14)
-                  : Colors.black.withValues(alpha: 0.09),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: child,
-        ),
+        child: box,
       ),
     );
   }
