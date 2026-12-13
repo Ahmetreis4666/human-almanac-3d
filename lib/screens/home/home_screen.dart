@@ -485,6 +485,26 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasSelection = _selectedAnatomy != null;
+    final mq = MediaQuery.of(context);
+    final isCompact = mq.size.width < 620;
+    final showVesselFilter = _systemVisibility[SystemIds.cardiovascular] == true;
+    final belowHudTop = mq.padding.top + (isCompact && showVesselFilter ? 114.0 : 72.0);
+
+    final vesselFilterWidget = _buildGlassContainer(
+      padding: const EdgeInsets.all(4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildVesselChip('all', 'Tümü', Colors.teal),
+            _buildVesselChip('arteries', 'Arter', const Color(0xFFE53935)),
+            _buildVesselChip('veins', 'Ven', const Color(0xFF1E88E5)),
+            _buildVesselChip('heart', 'Kalp', const Color(0xFFAD1457)),
+          ],
+        ),
+      ),
+    );
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0E1219) : const Color(0xFFF3F6FA),
@@ -520,83 +540,88 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // 2. ÜST HUD: BAŞLIK + DOLAŞIM FİLTRESİ + KAMERA SIFIRLA
+          // 2. ÜST HUD: BAŞLIK + DOLAŞIM FİLTRESİ + KAMERA SIFIRLA (Responsive: Mobil'de taşma yapmaz)
           Positioned(
-            top: MediaQuery.of(context).padding.top + 12,
+            top: mq.padding.top + 10,
             left: 14,
             right: 14,
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _buildGlassContainer(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          AppAssets.appIcon,
-                          width: 28,
-                          height: 28,
-                          fit: BoxFit.cover,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: _buildGlassContainer(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 7),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                AppAssets.appIcon,
+                                width: 28,
+                                height: 28,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'İNSAN ATLASI 3D',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Terminologia Anatomica • 2.903 Yapı',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontStyle: FontStyle.italic,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 9),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'İNSAN ATLASI 3D',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              letterSpacing: 0.7,
-                            ),
-                          ),
-                          Text(
-                            'Terminologia Anatomica • 2.903 Yapı',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontStyle: FontStyle.italic,
-                              color: isDark ? Colors.white60 : Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (!isCompact && showVesselFilter) ...[
+                      vesselFilterWidget,
+                      const SizedBox(width: 8),
                     ],
-                  ),
-                ),
-                const Spacer(),
-
-                // Damar Hızlı Filtresi (Dolaşım aktifken)
-                if (_systemVisibility[SystemIds.cardiovascular] == true)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _buildGlassContainer(
-                      padding: const EdgeInsets.all(4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildVesselChip('all', 'Tümü', Colors.teal),
-                          _buildVesselChip('arteries', 'Arter', const Color(0xFFE53935)),
-                          _buildVesselChip('veins', 'Ven', const Color(0xFF1E88E5)),
-                          _buildVesselChip('heart', 'Kalp', const Color(0xFFAD1457)),
-                        ],
+                    _buildGlassContainer(
+                      padding: EdgeInsets.zero,
+                      child: IconButton(
+                        icon: const Icon(Icons.center_focus_strong, size: 20),
+                        tooltip: 'Kamerayı Sıfırla',
+                        onPressed: () => _viewerController.resetCamera(),
                       ),
                     ),
-                  ),
-
-                // Kamera Sıfırla
-                _buildGlassContainer(
-                  padding: EdgeInsets.zero,
-                  child: IconButton(
-                    icon: const Icon(Icons.center_focus_strong, size: 20),
-                    tooltip: 'Kamerayı Sıfırla',
-                    onPressed: () => _viewerController.resetCamera(),
-                  ),
+                  ],
                 ),
+                if (isCompact && showVesselFilter) ...[
+                  const SizedBox(height: 8),
+                  vesselFilterWidget,
+                ],
               ],
             ),
           ),
@@ -604,12 +629,13 @@ class _HomeScreenState extends State<HomeScreen> {
           // 3. YÜKLEME GÖSTERGESİ
           if (_isLoading)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 74,
-              left: 0,
-              right: 0,
-              child: Center(
+              top: belowHudTop,
+              left: 14,
+              right: 68,
+              child: Align(
+                alignment: Alignment.centerLeft,
                 child: _buildGlassContainer(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -622,11 +648,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        _loadingLabel.isEmpty
-                            ? '3D Sistem Yükleniyor...'
-                            : 'Yükleniyor: $_loadingLabel...',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                      Flexible(
+                        child: Text(
+                          _loadingLabel.isEmpty
+                              ? '3D Sistem Yükleniyor...'
+                              : 'Yükleniyor: $_loadingLabel...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w500),
+                        ),
                       ),
                     ],
                   ),
@@ -637,7 +668,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // 3B. AKTİF KLİNİK VAKA BANNERI
           if (_activeClinicalCase != null)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 74,
+              top: belowHudTop,
               left: 14,
               right: 68,
               child: _buildActiveClinicalCaseCard(context, _activeClinicalCase!),
@@ -653,17 +684,23 @@ class _HomeScreenState extends State<HomeScreen> {
           // 5. SAĞ TARAF: 3D DİSEKSİYON & ANATOMİK DÜZLEM ARAÇ ÇUBUĞU
           Positioned(
             right: 14,
-            top: MediaQuery.of(context).padding.top + 74,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDissectionToolbar(context, hasSelection),
-                if (_showPlaneControls) ...[
-                  const SizedBox(height: 8),
-                  _buildAnatomicalPlanesPanel(context),
-                ],
-              ],
+            top: mq.padding.top + 72,
+            bottom: hasSelection ? 215 : 18,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildDissectionToolbar(context, hasSelection),
+                    if (_showPlaneControls) ...[
+                      const SizedBox(height: 8),
+                      _buildAnatomicalPlanesPanel(context),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
 
@@ -993,14 +1030,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final targetName = AnatomyTerms.systemNameTr(_opacityTargetSystem);
     final targetOpacity = _systemOpacity[_opacityTargetSystem] ?? 1.0;
 
+    final screenW = MediaQuery.of(context).size.width;
+    final screenH = MediaQuery.of(context).size.height;
+    final panelMaxW = (screenW - 88).clamp(170.0, 224.0);
+
     return _buildGlassContainer(
       padding: const EdgeInsets.all(10),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 220),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        constraints: BoxConstraints(
+          maxWidth: panelMaxW,
+          maxHeight: screenH * 0.44,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
             InkWell(
               onTap: () => setState(() => _layersExpanded = !_layersExpanded),
               child: Row(
@@ -1125,6 +1170,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ],
+          ),
         ),
       ),
     );

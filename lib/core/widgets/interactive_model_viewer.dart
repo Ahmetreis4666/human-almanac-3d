@@ -579,6 +579,18 @@ $layerCalls
         _mobileController ??= mobile_wv.WebViewController()
           ..setJavaScriptMode(mobile_wv.JavaScriptMode.unrestricted)
           ..setBackgroundColor(const Color(0xFF0E1219))
+          ..setNavigationDelegate(
+            mobile_wv.NavigationDelegate(
+              onWebResourceError: (err) {
+                if (err.isForMainFrame == true && mounted) {
+                  setState(() {
+                    _buildError = 'WebView yükleme hatası (${err.errorCode}): ${err.description}';
+                  });
+                  widget.onError?.call(err.description);
+                }
+              },
+            ),
+          )
           ..addJavaScriptChannel('FlutterViewer', onMessageReceived: (message) {
             _handleIncomingMessage(message.message);
           });

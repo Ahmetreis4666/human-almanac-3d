@@ -50,10 +50,12 @@ class _AnatomyQuizScreenState extends State<AnatomyQuizScreen>
           children: [
             const Text(
               'Anatomi Sınav & Çalışma',
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
             ),
             Text(
-              'Doğruluk: %$accPct • Seri: ${progress.currentStreak} • Öğrenilen Kart: ${progress.masteredFlashcards.length}',
+              'Doğruluk: %$accPct • Seri: ${progress.currentStreak} • Kart: ${progress.masteredFlashcards.length}',
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
             ),
           ],
