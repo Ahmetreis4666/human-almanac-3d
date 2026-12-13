@@ -125,6 +125,7 @@ class AnatomySelection {
   final String systemNameLatin;
   final String systemId;
   final String vesselKind;
+  final bool fromLabel;
 
   const AnatomySelection({
     required this.meshName,
@@ -134,6 +135,7 @@ class AnatomySelection {
     required this.systemNameLatin,
     required this.systemId,
     this.vesselKind = 'none',
+    this.fromLabel = false,
   });
 
   factory AnatomySelection.fromMap(Map<String, dynamic> map) {
@@ -145,6 +147,7 @@ class AnatomySelection {
       systemNameLatin: map['systemNameLatin'] as String? ?? '',
       systemId: map['systemId'] as String? ?? '',
       vesselKind: map['vesselKind'] as String? ?? 'none',
+      fromLabel: map['fromLabel'] as bool? ?? false,
     );
   }
 }
@@ -309,6 +312,22 @@ class InteractiveModelViewerController {
   Future<void> setAutoLabels(bool enabled) async {
     await _state?.runJavaScript(
       'window.setAutoLabels && window.setAutoLabels($enabled);',
+    );
+  }
+
+  Future<void> setQuizMode(bool enabled) async {
+    await _state?.runJavaScript(
+      'window.setQuizMode && window.setQuizMode($enabled);',
+    );
+  }
+
+  Future<void> focusClinicalCase(
+    List<String> meshNames, {
+    bool fadeOthers = true,
+  }) async {
+    final encoded = jsonEncode(meshNames);
+    await _state?.runJavaScript(
+      'window.focusClinicalCase && window.focusClinicalCase($encoded, $fadeOthers);',
     );
   }
 }

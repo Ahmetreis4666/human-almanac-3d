@@ -1,7 +1,14 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
 import 'package:human_almanac_3d/core/data/anatomy_study_notes.dart';
 import 'package:human_almanac_3d/core/data/anatomy_terms.dart';
+import 'package:human_almanac_3d/core/data/latin_glossary.dart';
 import 'package:human_almanac_3d/core/data/organ_data.dart';
+import 'package:human_almanac_3d/core/data/regional_and_clinical_data.dart';
+import 'package:human_almanac_3d/core/widgets/anatomy_quick_info_sheet.dart';
+import 'package:human_almanac_3d/providers/study_progress_provider.dart';
 
 void main() {
   group('Unified Z-Anatomy Catalog, Vessel TA2 & Study Notes Tests', () {
@@ -70,6 +77,124 @@ void main() {
         expect(organ.systemNameLatin.isNotEmpty, isTrue);
         expect(organ.descriptionTr.isNotEmpty, isTrue);
       }
+    });
+  });
+
+  group('Phase 1-4 Features: Latin Glossary, Clinical Cases, Quiz & Study Store', () {
+    test('LatinGlossary analyzes TA2 anatomical terms into Turkish roots', () {
+      expect(LatinGlossary.entries.length, greaterThanOrEqualTo(75));
+
+      final arteryTokens = LatinGlossary.analyze('Arteria femoralis sinistra');
+      expect(arteryTokens.map((t) => t.token.toLowerCase()),
+          containsAll(['arteria', 'femoralis', 'sinistra']));
+
+      final muscleTokens =
+          LatinGlossary.analyze('M. flexor digitorum superficialis');
+      expect(muscleTokens.length, greaterThanOrEqualTo(4));
+      expect(muscleTokens.any((t) => t.meaningTr.contains('Bükücü')), isTrue);
+    });
+
+    test('All RegionalPresets, ClinicalCases & QuizBank keys exist in Z-Anatomy catalog', () {
+      expect(RegionalAndClinicalData.regionalPresets.length, 6);
+      for (final preset in RegionalAndClinicalData.regionalPresets) {
+        expect(AnatomyTerms.lookup(preset.focusMesh), isNotNull,
+            reason: 'Missing preset mesh: ${preset.focusMesh}');
+      }
+
+      expect(RegionalAndClinicalData.clinicalCases.length, 10);
+      for (final c in RegionalAndClinicalData.clinicalCases) {
+        expect(AnatomyTerms.lookup(c.focusMesh), isNotNull,
+            reason: 'Missing clinical focusMesh: ${c.focusMesh}');
+        for (final m in c.relatedMeshes) {
+          expect(AnatomyTerms.lookup(m), isNotNull,
+              reason: 'Missing clinical relatedMesh: $m');
+        }
+      }
+
+      expect(RegionalAndClinicalData.quizBank.length, greaterThanOrEqualTo(50));
+      for (final q in RegionalAndClinicalData.quizBank) {
+        expect(AnatomyTerms.lookup(q.meshKey), isNotNull,
+            reason: 'Missing quiz mesh: ${q.meshKey}');
+      }
+    });
+
+    test('StudyProgressProvider tracks notes, bookmarks, history, quiz & flashcards', () {
+      final store = StudyProgressProvider(enableDiskPersistence: false);
+
+      store.setNote('aortic arch', 'T4 düzeyinde 3 ana dal verir.');
+      expect(store.hasNote('Aortic arch'), isTrue);
+      expect(store.noteFor('aortic arch'), contains('T4'));
+
+      store.toggleStructureBookmark(
+        meshKey: 'atlas c1',
+        nameTr: 'Atlas (C1)',
+        nameLatin: 'Atlas (Vertebra cervicalis I)',
+        systemId: SystemIds.skeletal,
+      );
+      expect(store.isStructureBookmarked('atlas c1'), isTrue);
+      expect(store.bookmarkedStructures.length, 1);
+
+      store.recordQuizAnswer(isCorrect: true, meshKey: 'atlas c1');
+      store.recordQuizAnswer(isCorrect: true, meshKey: 'aortic arch');
+      store.recordQuizAnswer(isCorrect: false, meshKey: 'left femur');
+      expect(store.totalQuizQuestions, 3);
+      expect(store.correctQuizAnswers, 2);
+      expect(store.bestStreak, 2);
+      expect(store.currentStreak, 0);
+
+      store.markFlashcardMastered('aortic arch', true);
+      expect(store.isFlashcardMastered('aortic arch'), isTrue);
+    });
+
+    testWidgets('Tapping ClickableLatinBadge opens Quick Info modal with function & etymology',
+        (WidgetTester tester) async {
+      final progress = StudyProgressProvider(enableDiskPersistence: false);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<StudyProgressProvider>.value(
+          value: progress,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: ClickableLatinBadge(
+                    nameLatin: 'Arteria femoralis sinistra',
+                    onTap: () => showAnatomyQuickInfoSheet(
+                      context,
+                      meshName: 'left femoral artery',
+                      nameTr: 'Sol uyluk (Femoral) arteri',
+                      nameLatin: 'Arteria femoralis sinistra',
+                      systemId: SystemIds.cardiovascular,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Arteria femoralis sinistra'), findsOneWidget);
+      await tester.tap(find.text('Arteria femoralis sinistra'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ne İşe Yarar? (Fizyolojik Görev)'), findsOneWidget);
+
+      final listFinder = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('Latince Terim Çözümleyici'),
+        200,
+        scrollable: listFinder,
+      );
+      expect(find.text('Latince Terim Çözümleyici'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Kişisel Çalışma Notum'),
+        250,
+        scrollable: listFinder,
+      );
+      expect(find.text('Kişisel Çalışma Notum'), findsOneWidget);
+      expect(progress.studiedKeys.contains('left femoral artery'), isTrue);
     });
   });
 }

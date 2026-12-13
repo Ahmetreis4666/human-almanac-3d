@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/data/anatomy_study_notes.dart';
 import '../../core/data/anatomy_terms.dart';
 import '../../core/data/organ_data.dart';
+import '../../core/widgets/anatomy_quick_info_sheet.dart';
+import '../../core/widgets/latin_glossary_sheet.dart';
 import '../../models/organ_model.dart';
 import '../details/detail_screen.dart';
 
@@ -90,6 +92,13 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ],
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => showLatinGlossarySheet(context),
+            icon: const Icon(Icons.translate, size: 17),
+            label: const Text('Latince Sözlük', style: TextStyle(fontSize: 12)),
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -203,14 +212,50 @@ class _SearchScreenState extends State<SearchScreen> {
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                entry.value.la,
-                                style: TextStyle(
-                                  fontStyle: FontStyle.italic,
-                                  fontSize: 11.5,
-                                  color: theme.primaryColor,
+                              const SizedBox(height: 2),
+                              ClickableLatinBadge(
+                                nameLatin: entry.value.la,
+                                fontSize: 11,
+                                onTap: () => showAnatomyQuickInfoSheet(
+                                  context,
+                                  meshName: entry.key,
+                                  nameTr: entry.value.tr,
+                                  nameLatin: entry.value.la,
+                                  systemId: entry.value.systemId,
+                                  onOpenFullDetail: () {
+                                    final note = AnatomyStudyNotes.forStructure(
+                                      meshName: entry.key,
+                                      nameTr: entry.value.tr,
+                                      nameLatin: entry.value.la,
+                                      systemId: entry.value.systemId,
+                                    );
+                                    final organ = OrganModel(
+                                      id: entry.key,
+                                      nameTr: entry.value.tr,
+                                      nameLatin: entry.value.la,
+                                      nameEn: entry.value.en,
+                                      systemId: sys.id,
+                                      systemNameTr: sys.nameTr,
+                                      systemNameLatin: sys.nameLatin,
+                                      glbModelPathMale: sys.glbModelPathsMale.first,
+                                      glbModelPathFemale: sys.glbModelPathsMale.first,
+                                      meshNodeNames: [entry.key],
+                                      descriptionTr: note.summaryTr,
+                                      clinicalNotesTr: note.clinicalNotesTr,
+                                    );
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => DetailScreen(
+                                          organ: organ,
+                                          initialFocusMesh: entry.key,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 '${sys.nameTr} • ${sys.nameLatin}',
                                 style: TextStyle(
@@ -220,7 +265,23 @@ class _SearchScreenState extends State<SearchScreen> {
                               ),
                             ],
                           ),
-                          trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.info_outline, size: 19),
+                                tooltip: 'Hızlı Görev & Özellik Penceresi',
+                                onPressed: () => showAnatomyQuickInfoSheet(
+                                  context,
+                                  meshName: entry.key,
+                                  nameTr: entry.value.tr,
+                                  nameLatin: entry.value.la,
+                                  systemId: entry.value.systemId,
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_ios, size: 14),
+                            ],
+                          ),
                           onTap: () {
                             final note = AnatomyStudyNotes.forStructure(
                               meshName: entry.key,

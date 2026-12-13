@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/data/anatomy_study_notes.dart';
 import '../../core/data/anatomy_terms.dart';
 import '../../core/data/organ_data.dart';
+import '../../core/widgets/anatomy_quick_info_sheet.dart';
 import '../../core/widgets/interactive_model_viewer.dart';
 import '../../models/organ_model.dart';
 import '../details/detail_screen.dart';
@@ -316,6 +317,30 @@ class _SystemDetailViewState extends State<SystemDetailView> {
                       _selection = sel;
                       _selectedMeshName = AnatomyTerms.normalize(sel.meshName);
                     });
+                    if (sel.fromLabel && mounted) {
+                      showAnatomyQuickInfoSheet(
+                        context,
+                        meshName: sel.meshName,
+                        nameTr: sel.nameTr,
+                        nameLatin: sel.nameLatin,
+                        systemId: sel.systemId,
+                        onFocus3D: () => _viewerController.focusOnMesh(sel.meshName),
+                        onIsolate3D: () => _viewerController.isolateSelected(),
+                        onOpenFullDetail: () {
+                          final norm = AnatomyTerms.normalize(sel.meshName);
+                          final term = AnatomyTerms.resolve(sel.meshName);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DetailScreen(
+                                organ: _organForEntry(norm, term),
+                                initialFocusMesh: sel.meshName,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }
                   },
                   onDissectionChanged: (st) {
                     if (mounted) setState(() => _dissection = st);
@@ -389,13 +414,39 @@ class _SystemDetailViewState extends State<SystemDetailView> {
                                     fontSize: 13,
                                   ),
                                 ),
-                                Text(
-                                  _selection!.nameLatin,
-                                  style: const TextStyle(
-                                    color: Color(0xFF2BF5A5),
-                                    fontStyle: FontStyle.italic,
-                                    fontSize: 11,
-                                  ),
+                                const SizedBox(height: 3),
+                                ClickableLatinBadge(
+                                  nameLatin: _selection!.nameLatin,
+                                  fontSize: 11,
+                                  onTap: () {
+                                    final sel = _selection!;
+                                    showAnatomyQuickInfoSheet(
+                                      context,
+                                      meshName: sel.meshName,
+                                      nameTr: sel.nameTr,
+                                      nameLatin: sel.nameLatin,
+                                      systemId: sel.systemId,
+                                      onFocus3D: () =>
+                                          _viewerController.focusOnMesh(sel.meshName),
+                                      onIsolate3D: () =>
+                                          _viewerController.isolateSelected(),
+                                      onOpenFullDetail: () {
+                                        final norm =
+                                            AnatomyTerms.normalize(sel.meshName);
+                                        final term =
+                                            AnatomyTerms.resolve(sel.meshName);
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => DetailScreen(
+                                              organ: _organForEntry(norm, term),
+                                              initialFocusMesh: sel.meshName,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -529,12 +580,39 @@ class _SystemDetailViewState extends State<SystemDetailView> {
                           entry.value.tr,
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                         ),
-                        subtitle: Text(
-                          entry.value.la,
-                          style: TextStyle(
-                            fontStyle: FontStyle.italic,
-                            fontSize: 11,
-                            color: isDark ? Colors.white60 : Colors.black54,
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ClickableLatinBadge(
+                              nameLatin: entry.value.la,
+                              fontSize: 10.5,
+                              onTap: () => showAnatomyQuickInfoSheet(
+                                context,
+                                meshName: entry.key,
+                                nameTr: entry.value.tr,
+                                nameLatin: entry.value.la,
+                                systemId: widget.system.id,
+                                onFocus3D: () =>
+                                    _viewerController.focusOnMesh(entry.key),
+                                onIsolate3D: () {
+                                  _viewerController.focusOnMesh(entry.key);
+                                  _viewerController.isolateSelected();
+                                },
+                                onOpenFullDetail: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => DetailScreen(
+                                        organ: _organForEntry(
+                                            entry.key, entry.value),
+                                        initialFocusMesh: entry.key,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                         ),
                         trailing: Row(

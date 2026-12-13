@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/data/anatomy_study_notes.dart';
 import '../../core/data/anatomy_terms.dart';
 import '../../core/data/organ_data.dart';
+import '../../core/widgets/anatomy_quick_info_sheet.dart';
 import '../../core/widgets/interactive_model_viewer.dart';
 import '../../models/organ_model.dart';
 import '../../providers/favorites_provider.dart';
@@ -47,6 +48,17 @@ class _DetailScreenState extends State<DetailScreen> {
       _selectedSubPart = selection;
       _activeMeshName = selection.meshName;
     });
+    if (selection.fromLabel && mounted) {
+      showAnatomyQuickInfoSheet(
+        context,
+        meshName: selection.meshName,
+        nameTr: selection.nameTr,
+        nameLatin: selection.nameLatin,
+        systemId: selection.systemId,
+        onFocus3D: () => _viewerController.focusOnMesh(selection.meshName),
+        onIsolate3D: () => _viewerController.isolateSelected(),
+      );
+    }
   }
 
   void _focusOnMesh(String meshName) {
@@ -275,22 +287,36 @@ class _DetailScreenState extends State<DetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // Türkçe + Latince TA2 Başlık
+                  // Türkçe + Latince TA2 Başlık (Latince isme tıklayınca hızlı bilgi + kök çözümleyici açılır)
                   Text(
                     displayNameTr,
                     style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    displayNameLa,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? const Color(0xFF2BF5A5) : theme.primaryColor,
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClickableLatinBadge(
+                      nameLatin: displayNameLa,
+                      fontSize: 13.5,
+                      onTap: () => showAnatomyQuickInfoSheet(
+                        context,
+                        meshName: displayMesh,
+                        nameTr: displayNameTr,
+                        nameLatin: displayNameLa,
+                        systemId:
+                            _selectedSubPart?.systemId ?? _currentOrgan.systemId,
+                        customDescriptionTr: _selectedSubPart == null
+                            ? _currentOrgan.descriptionTr
+                            : null,
+                        customClinicalTr: _selectedSubPart == null
+                            ? _currentOrgan.clinicalNotesTr
+                            : null,
+                        onFocus3D: () => _viewerController.focusOnMesh(displayMesh),
+                        onIsolate3D: () => _viewerController.isolateSelected(),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
 
                   // 1. Anatomik Tanım & Topografi
                   _buildLessonCard(

@@ -901,9 +901,10 @@
       'color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;font-size:10.5px;line-height:1.15;' +
       'white-space:nowrap;cursor:pointer;pointer-events:auto;backdrop-filter:blur(6px);' +
       'box-shadow:0 3px 10px rgba(0,0,0,0.35);transition:border-color 0.12s, background 0.12s;display:none;';
+    el.title = 'Tıkla: Odakla ve görev/özellik penceresini aç';
     el.innerHTML =
       '<span style="font-weight:700;">' + escapeHtml(tr) + '</span>' +
-      '<span style="display:block;font-style:italic;font-size:9px;color:#2bf5a5;">' + escapeHtml(la) + '</span>';
+      '<span style="display:block;font-style:italic;font-size:9px;color:#2bf5a5;text-decoration:underline dotted rgba(43,245,165,0.6);">' + escapeHtml(la) + ' ⓘ</span>';
     el.addEventListener('click', function (ev) {
       ev.stopPropagation();
       focusOnMesh(meshName);
@@ -919,6 +920,7 @@
         systemNameLatin: sysInfo.la,
         systemId: sysId,
         vesselKind: sysId === 'cardiovascular' ? classifyMaterial(sysId, meshName) : 'none',
+        fromLabel: true,
       });
     });
     autoLabelsLayer.appendChild(el);
@@ -1234,10 +1236,11 @@
 
   var lastHoverCheck = 0;
   var hoverCandidates = null;
+  var quizModeActive = false;
   function invalidateHoverCache() { hoverCandidates = null; }
 
   function handleHover(clientX, clientY) {
-    if (isInteracting || dragging) {
+    if (quizModeActive || isInteracting || dragging) {
       hoverTooltip.style.display = 'none';
       return;
     }
@@ -1610,10 +1613,40 @@
   window.focusOnMesh = window.__focusOnMesh;
   window.resetCamera = window.__resetCamera;
   window.setAutoLabels = function (enabled) {
-    autoLabelsEnabled = !!enabled;
+    autoLabelsEnabled = !!enabled && !quizModeActive;
     if (autoLabelsEnabled) rebuildAutoLandmarks();
     else clearAutoLabelsDom();
     markDirty();
+  };
+  window.setQuizMode = function (enabled) {
+    quizModeActive = !!enabled;
+    if (quizModeActive) {
+      autoLabelsEnabled = false;
+      clearAutoLabelsDom();
+      hoverTooltip.style.display = 'none';
+    }
+    markDirty();
+  };
+  window.focusClinicalCase = function (meshNames, fadeOthers) {
+    if (!Array.isArray(meshNames) || !meshNames.length) return false;
+    var ok = focusOnMesh(meshNames[0]);
+    if (ok && fadeOthers !== false && selectedMesh) {
+      applyFadeOthers(selectedMesh);
+      // Keep related case meshes opaque too so user sees the anatomical relationship
+      var relatedSet = new Set(meshNames.map(normalizeName));
+      Object.keys(layers).forEach(function (id) {
+        layers[id].meshes.forEach(function (entry) {
+          if (entry.mesh === selectedMesh) return;
+          if (relatedSet.has(normalizeName(entry.name)) && fadedOriginals.has(entry.mesh)) {
+            entry.mesh.material = fadedOriginals.get(entry.mesh);
+            fadedOriginals.delete(entry.mesh);
+          }
+        });
+      });
+      postDissectionState();
+    }
+    markDirty();
+    return ok;
   };
 
   // Dissection & classroom bridge

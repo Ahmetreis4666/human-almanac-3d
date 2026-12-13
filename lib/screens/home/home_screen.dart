@@ -1,12 +1,18 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/data/anatomy_study_notes.dart';
 import '../../core/data/anatomy_terms.dart';
 import '../../core/data/organ_data.dart';
+import '../../core/data/regional_and_clinical_data.dart';
+import '../../core/widgets/anatomy_quick_info_sheet.dart';
 import '../../core/widgets/interactive_model_viewer.dart';
+import '../../core/widgets/latin_glossary_sheet.dart';
 import '../../models/organ_model.dart';
+import '../../providers/study_progress_provider.dart';
 import '../details/detail_screen.dart';
+import '../quiz/anatomy_quiz_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -72,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _loadingLabel = 'İskelet & Damar Sistemi';
   bool _layersExpanded = true;
   bool _autoLabels = true;
+  ClinicalCase? _activeClinicalCase;
 
   List<ViewerLayerConfig> _buildInitialLayers() {
     return OrganData.systems.map((sys) {
@@ -95,6 +102,15 @@ class _HomeScreenState extends State<HomeScreen> {
       systemId: selection.systemId,
     );
 
+    try {
+      context.read<StudyProgressProvider>().recordStructureViewed(
+            meshKey: selection.meshName,
+            nameTr: selection.nameTr,
+            nameLatin: selection.nameLatin,
+            systemId: selection.systemId,
+          );
+    } catch (_) {}
+
     setState(() {
       _selectedAnatomy = selection;
       _matchedOrgan = OrganData.organs.firstWhere(
@@ -117,6 +133,294 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     });
+
+    // Eğer kullanıcı doğrudan 3D üzerindeki Latince/Türkçe etikete tıkladıysa
+    // anında Görev & Özellikler penceresini aç!
+    if (selection.fromLabel && mounted) {
+      _openQuickInfoForSelection(selection, _matchedOrgan);
+    }
+  }
+
+  void _openQuickInfoForSelection(AnatomySelection sel, OrganModel? organ) {
+    showAnatomyQuickInfoSheet(
+      context,
+      meshName: sel.meshName,
+      nameTr: sel.nameTr,
+      nameLatin: sel.nameLatin,
+      systemId: sel.systemId,
+      onFocus3D: () => _viewerController.focusOnMesh(sel.meshName),
+      onIsolate3D: () => _viewerController.isolateSelected(),
+      onOpenFullDetail: organ == null
+          ? null
+          : () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DetailScreen(
+                    organ: organ,
+                    initialFocusMesh: sel.meshName,
+                  ),
+                ),
+              );
+            },
+    );
+  }
+
+  Future<void> _ensureSystemsActive(List<String> systemIds) async {
+    bool newlyLoading = false;
+    for (final sys in OrganData.systems) {
+      final shouldShow = systemIds.contains(sys.id) || sys.id == SystemIds.integumentary;
+      final currentlyVisible = _systemVisibility[sys.id] ?? false;
+      if (shouldShow && !_loadedSystems.contains(sys.id)) {
+        newlyLoading = true;
+        _loadedSystems.add(sys.id);
+        setState(() => _systemVisibility[sys.id] = true);
+        await _viewerController.loadLayerIfNeeded(
+          ViewerLayerConfig(
+            systemId: sys.id,
+            modelAssetPaths: sys.glbModelPathsMale,
+            visible: true,
+            opacity: _systemOpacity[sys.id] ?? sys.defaultOpacity,
+            ghost: sys.xrayByDefault,
+          ),
+        );
+      } else if (shouldShow != currentlyVisible) {
+        setState(() => _systemVisibility[sys.id] = shouldShow);
+        if (_loadedSystems.contains(sys.id)) {
+          await _viewerController.toggleSystemLayer(sys.id, shouldShow);
+        }
+      }
+    }
+    if (newlyLoading) {
+      await Future.delayed(const Duration(milliseconds: 900));
+    }
+  }
+
+  Future<void> _applyRegionalPreset(RegionalPreset preset) async {
+    setState(() => _activeClinicalCase = null);
+    await _viewerController.restoreAll();
+    await _ensureSystemsActive(preset.systems);
+    await _viewerController.focusOnMesh(preset.focusMesh);
+  }
+
+  Future<void> _applyClinicalCase(ClinicalCase c) async {
+    setState(() => _activeClinicalCase = c);
+    await _viewerController.restoreAll();
+    await _ensureSystemsActive(c.systems);
+    await _viewerController.focusClinicalCase(c.relatedMeshes, fadeOthers: true);
+  }
+
+  void _showRegionsAndCasesSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.94,
+          builder: (_, scrollCtrl) {
+            return Container(
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF111621) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
+                ),
+              ),
+              child: ListView(
+                controller: scrollCtrl,
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.explore_outlined,
+                          color: Color(0xFF2BF5A5), size: 22),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Bölgesel Odak & Klinik Vakalar',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'BÖLGESEL ANATOMİ ÖN AYARLARI',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: RegionalAndClinicalData.regionalPresets.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 2.1,
+                    ),
+                    itemBuilder: (_, idx) {
+                      final p = RegionalAndClinicalData.regionalPresets[idx];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _applyRegionalPreset(p);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF171E2C)
+                                : const Color(0xFFF4F7FB),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: const Color(0xFF2BF5A5).withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                p.titleTr,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                p.titleLatin,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontStyle: FontStyle.italic,
+                                  color: Color(0xFF2BF5A5),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'KLİNİK VAKA SENARYOLARI (${RegionalAndClinicalData.clinicalCases.length})',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...RegionalAndClinicalData.clinicalCases.map((c) {
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _applyClinicalCase(c);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(13),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      c.titleTr,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF6C00)
+                                          .withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      c.specialtyTr,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFFEF6C00),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                c.titleLatin,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontStyle: FontStyle.italic,
+                                  color: Color(0xFF2BF5A5),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                c.summaryTr,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark ? Colors.white70 : Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _clearSelection() {
@@ -321,6 +625,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
+          // 3B. AKTİF KLİNİK VAKA BANNERI
+          if (_activeClinicalCase != null)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 74,
+              left: 14,
+              right: 68,
+              child: _buildActiveClinicalCaseCard(context, _activeClinicalCase!),
+            ),
+
           // 4. SOL ALT: 10 SİSTEMLİ KATMAN KONTROL PANELİ
           Positioned(
             left: 14,
@@ -418,6 +731,30 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 4),
           Container(height: 1, width: 28, color: Colors.grey.withValues(alpha: 0.3)),
           const SizedBox(height: 4),
+          _buildToolButton(
+            icon: Icons.medical_services_outlined,
+            tooltip: 'Bölgesel Odak & Klinik Vakalar',
+            enabled: true,
+            active: _activeClinicalCase != null,
+            onTap: _showRegionsAndCasesSheet,
+          ),
+          _buildToolButton(
+            icon: Icons.translate,
+            tooltip: 'Latince Anatomi Sözlüğü',
+            enabled: true,
+            onTap: () => showLatinGlossarySheet(context),
+          ),
+          _buildToolButton(
+            icon: Icons.quiz_outlined,
+            tooltip: '3D Anatomi Sınav & Flashcard',
+            enabled: true,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AnatomyQuizScreen()),
+              );
+            },
+          ),
           _buildToolButton(
             icon: Icons.label_outline,
             tooltip: 'Görünen Ana Yapı Etiketleri (Oto)',
@@ -858,17 +1195,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      sel.nameTr,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      sel.nameLatin,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontStyle: FontStyle.italic,
-                        color: isDark ? const Color(0xFF2BF5A5) : theme.primaryColor,
+                    InkWell(
+                      onTap: () => _openQuickInfoForSelection(sel, organ),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          sel.nameTr,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                        ),
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    ClickableLatinBadge(
+                      nameLatin: sel.nameLatin,
+                      fontSize: 12,
+                      onTap: () => _openQuickInfoForSelection(sel, organ),
                     ),
                   ],
                 ),
@@ -883,7 +1225,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            note.summaryTr,
+            note.functionTr,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -896,21 +1238,9 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    if (organ != null) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DetailScreen(
-                            organ: organ,
-                            initialFocusMesh: sel.meshName,
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.menu_book_outlined, size: 16),
-                  label: const Text('Türkçe Ders Kartını Aç', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _openQuickInfoForSelection(sel, organ),
+                  icon: const Icon(Icons.auto_stories_outlined, size: 16),
+                  label: const Text('Özellik & Görev Penceresi', style: TextStyle(fontSize: 12)),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -928,6 +1258,89 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveClinicalCaseCard(BuildContext context, ClinicalCase c) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return _buildGlassContainer(
+      padding: const EdgeInsets.all(11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.local_hospital, size: 15, color: Color(0xFFEF6C00)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${c.titleTr} • ${c.specialtyTr}',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  setState(() => _activeClinicalCase = null);
+                  _viewerController.restoreAll();
+                },
+                child: const Icon(Icons.close, size: 16),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            c.mechanismTr,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: c.relatedMeshes.map((meshKey) {
+                final term = AnatomyTerms.resolve(meshKey);
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      _viewerController.focusOnMesh(meshKey);
+                      showAnatomyQuickInfoSheet(
+                        context,
+                        meshName: meshKey,
+                        nameTr: term.tr,
+                        nameLatin: term.la,
+                        systemId: term.systemId,
+                        onFocus3D: () => _viewerController.focusOnMesh(meshKey),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2BF5A5).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFF2BF5A5).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        '${term.tr} (${term.la})',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
         ],
       ),
