@@ -63,15 +63,17 @@
   camera.position.set(1.4, 1.0, 2.2);
 
   var renderer = new THREE.WebGLRenderer({
-    antialias: !isMobile,
+    antialias: true,
     alpha: !isMobile,
     powerPreference: 'high-performance',
-    precision: isMobile ? 'mediump' : 'highp',
+    precision: 'highp',
   });
   var basePixelRatio = isMobile
-    ? Math.min(window.devicePixelRatio || 1, 1.1)
-    : Math.min(window.devicePixelRatio || 1, 1.5);
-  var dragPixelRatio = isMobile ? 0.72 : 1.0;
+    ? Math.min(window.devicePixelRatio || 1, 2.0)
+    : Math.min(window.devicePixelRatio || 1, 1.75);
+  var dragPixelRatio = isMobile
+    ? Math.min(window.devicePixelRatio || 1, 1.5)
+    : Math.min(window.devicePixelRatio || 1, 1.25);
   var dprRestoreTimer = null;
   renderer.setPixelRatio(basePixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -86,9 +88,9 @@
   container.appendChild(renderer.domElement);
 
   // ─────────────────────────── LIGHTING ────────────────────────────────────
-  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x1a1f29, isMobile ? 0.85 : 0.72));
+  scene.add(new THREE.HemisphereLight(0xeef5ff, 0x1e2533, isMobile ? 0.92 : 0.72));
 
-  var keyLight = new THREE.DirectionalLight(0xfff5e8, isMobile ? 1.15 : 2.5);
+  var keyLight = new THREE.DirectionalLight(0xfff6ea, isMobile ? 1.32 : 2.5);
   keyLight.position.set(1.8, 3.0, 2.2);
   keyLight.castShadow = !isMobile;
   if (!isMobile) {
